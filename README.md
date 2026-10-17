@@ -35,6 +35,13 @@ Kernel versions alone do not establish support. Feature probes, representative
 object loads and real attachment results select the available implementation.
 Optional fast paths retain compatible fallbacks.
 
+## Branch structure & VPN-server bypass
+
+- **`main`**: Upstream tracking branch for stable runtime releases.
+- **`main-vpn-server-bypass`**: Pinned branch for stable consumers (`sing-box:stable-ebpf`), providing native TC VPN server bypass (`TCBackend.SetEndpointVPNReady`) and per-TCP-flow pinning.
+- **`dev`**: Upstream tracking branch for development runtime releases.
+- **`dev-vpn-server-bypass`**: Pinned branch for development consumers (`sing-box:testing-ebpf`), providing native TC VPN server bypass (`TCBackend.SetEndpointVPNReady`) and per-TCP-flow pinning.
+
 ## Build
 
 Use Linux or Android with the `with_ebpf` build tag:
