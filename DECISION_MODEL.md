@@ -20,6 +20,7 @@ implementation is in `internal/core/decision.go` and
 | --- | --- |
 | Local | UID range, destination CIDR, protocol and destination port |
 | Shared | Source CIDR, source MAC, destination CIDR, protocol and destination port |
+| Endpoint / VPN server | Destination CIDR, protocol and destination port (conjoint match cross-product; gated by `SetEndpointVPNReady`) |
 
 Local source selectors and shared UID selectors are rejected. Protocol and
 address-family enablement belong to backend configuration. A consumer must not
@@ -86,11 +87,39 @@ operations are separate mechanism APIs, not general policy mutation.
 Process tracking likewise receives final UID actions rather than application
 configuration.
 
+### Endpoint / VPN-server bypass gate and TCP flow pinning
+
+In addition to static action policy, local TC supports an endpoint / VPN-server
+bypass gate (`ActionPolicy.EndpointCIDR` and `ActionPolicy.EndpointPort`).
+Traffic matching both an endpoint destination CIDR and an endpoint port is
+gated by the `SB_TC_FLAG_ENDPOINT_READY` control flag:
+
+1. **Before readiness** (`ready=false`): matching traffic is forced into
+   interception (`intercept=1`), directing it into the consumer router.
+2. **After readiness** (`ready=true`): matching traffic bypasses local TC
+   natively in the kernel (`intercept=0`).
+
+The consumer updates this gate dynamically via:
+`TCBackend.SetEndpointVPNReady(ready bool) error`
+
+**TCP flow pinning contract**:
+- Upon receiving a TCP SYN packet matching the endpoint gate, the kernel program
+  pins the initial decision (`intercept=1` or `intercept=0`) together with the
+  flow key and `socket_cookie` into the `tc_endpoint_flow` LRU hash map (capacity 8192).
+- Subsequent packets of the established TCP connection look up this pinned entry
+  and preserve the original decision for the duration of the flow. A packet without a pinned entry (flow predates the gate or entry was evicted) stays intercepted only if the flow is already assigned to the listener, otherwise it passes natively, so neither case is reset by a gate change.
+- This prevents TCP connections from being reset or encountering broken state
+  when the VPN readiness toggles during an active session.
+- UDP traffic evaluates the live `SB_TC_FLAG_ENDPOINT_READY` flag per packet,
+  migrating to the native direct path once the tunnel becomes ready.
+
 ## Ownership
 
 | Concern | Consumer | sing-ebpf |
 | --- | --- | --- |
 | Configuration defaults and application meaning | Owns | Does not interpret |
+| VPN tunnel interface readiness detection | Owns | Does not interpret |
+| Endpoint/VPN gate control flag & TCP flow pinning | Uses runtime API | Owns |
 | Translation to final match/action inputs | Owns | Validates inputs |
 | Compilation into BPF map ABI | Supplies inputs | Owns |
 | Programs, maps, attachment and kernel fallback | Uses lifecycle owners | Owns |
