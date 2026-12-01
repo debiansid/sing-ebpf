@@ -70,6 +70,10 @@ type mapMetadata struct {
 	valueKind         mapValueKind
 }
 
+// selfBypassMapMetadata describes the one self-bypass map every owner shares;
+// owners publishing different metadata for it make diagnostics report a conflict.
+var selfBypassMapMetadata = mapMetadata{category: MapCategoryRuntime, admissionCritical: true, valueKind: mapValueSocketMetadata}
+
 func (m mapMetadata) normalized() mapMetadata {
 	if m.category == "" {
 		m.category = MapCategoryUnknown

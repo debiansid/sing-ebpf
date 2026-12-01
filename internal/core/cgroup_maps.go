@@ -112,7 +112,7 @@ func prepareCgroupMaps(runtimeState *cgroupRuntime, capacity CgroupMapCapacity, 
 		overrides["cgroup_socket_bypass"] = mapSpecOverride{
 			name: "sb_cg_sock_byp", mapType: CiliumEBPF.Hash, maxEntries: 1, flags: bpfFlagNoPrealloc,
 		}
-		setMapMetadata(overrides, mapMetadata{category: MapCategoryRuntime, admissionCritical: true}, "cgroup_socket_bypass")
+		setMapMetadata(overrides, selfBypassMapMetadata, "cgroup_socket_bypass")
 	}
 	ringbufSupported := features.HaveMapType(CiliumEBPF.RingBuf) == nil
 	if runtimeState.socket_release_supported && !ringbufSupported {
@@ -126,6 +126,8 @@ func prepareCgroupMaps(runtimeState *cgroupRuntime, capacity CgroupMapCapacity, 
 			name: "sb_cg_rel_evt", mapType: CiliumEBPF.RingBuf, maxEntries: cgroupUDPReleaseRingSize,
 		}
 	}
+	// Watch inserts are best effort in BPF, so a full map is not admission-critical.
+	setMapMetadata(overrides, mapMetadata{category: MapCategoryRuntime}, "cgroup_udp_release_watch")
 	var err error
 	runtimeState.maps, err = loadObjectMaps(loadSpec, overrides)
 	if err != nil && overrides["cgroup_udp_release_events"].mapType == CiliumEBPF.RingBuf {
@@ -134,6 +136,7 @@ func prepareCgroupMaps(runtimeState *cgroupRuntime, capacity CgroupMapCapacity, 
 		overrides["cgroup_udp_release_watch"] = mapSpecOverride{
 			name: "sb_cg_rel_watch", mapType: CiliumEBPF.Hash, maxEntries: 1, flags: bpfFlagNoPrealloc,
 		}
+		setMapMetadata(overrides, mapMetadata{category: MapCategoryRuntime}, "cgroup_udp_release_watch")
 		runtimeState.maps, err = loadObjectMaps(loadSpec, overrides)
 	}
 	if err != nil {
