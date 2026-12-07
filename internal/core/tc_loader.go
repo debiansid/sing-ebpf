@@ -58,8 +58,9 @@ func prepareTC(config TCConfig, forceLegacyTCP bool) (*TCBackend, error) {
 	includeIPv4, includeIPv6 := policy.includeSource.ipv4, policy.includeSource.ipv6
 	excludeIPv4, excludeIPv6 := policy.excludeSource.ipv4, policy.excludeSource.ipv6
 	if err = checkLPMTriePolicyCompatibility(
-		"TC eBPF UID and source CIDR",
-		len(uidEntries)+len(includeIPv4)+len(includeIPv6)+len(excludeIPv4)+len(excludeIPv6),
+		"TC eBPF UID, source CIDR, and endpoint CIDR",
+		len(uidEntries)+len(includeIPv4)+len(includeIPv6)+len(excludeIPv4)+len(excludeIPv6)+
+			len(policy.endpoint.ipv4)+len(policy.endpoint.ipv6),
 	); err != nil {
 		return nil, err
 	}
@@ -96,6 +97,7 @@ func prepareTC(config TCConfig, forceLegacyTCP bool) (*TCBackend, error) {
 	}
 	addForceMapOverrides(mapOverrides, "tc_local", "sb_tc_lforce", policy.localForce)
 	addForceMapOverrides(mapOverrides, "tc_shared", "sb_tc_sforce", policy.sharedForce)
+	applyEndpointMapOverrides(mapOverrides, config, policy)
 	setMapMetadata(mapOverrides, mapMetadata{category: MapCategoryConfiguredPolicy},
 		"tc_bypass_marks", "tc_uid_policy", "tc_local_bypass_ipv4", "tc_local_bypass_ipv6",
 		"tc_shared_bypass_ipv4", "tc_shared_bypass_ipv6", "tc_include_source_ipv4",
@@ -249,6 +251,9 @@ func prepareTC(config TCConfig, forceLegacyTCP bool) (*TCBackend, error) {
 		LocalBypassIPv6:   maps["tc_local_bypass_ipv6"],
 		SharedBypassIPv4:  maps["tc_shared_bypass_ipv4"],
 		SharedBypassIPv6:  maps["tc_shared_bypass_ipv6"],
+		EndpointPort:      maps["tc_endpoint_port"],
+		EndpointIPv4:      maps["tc_endpoint_ipv4"],
+		EndpointIPv6:      maps["tc_endpoint_ipv6"],
 		IncludeSourceIPv4: maps["tc_include_source_ipv4"],
 		IncludeSourceIPv6: maps["tc_include_source_ipv6"],
 		ExcludeSourceIPv4: maps["tc_exclude_source_ipv4"],
